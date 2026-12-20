@@ -414,6 +414,11 @@ fn main() {
     let code = match argv.first().map(String::as_str) {
         Some("audit") => audit::run(&argv[1..]),
         Some("scan") => run_scan(&argv[1..]),
+        // Tools that record which checker ran (such as a pipeline's run metadata) ask for this.
+        Some("--version") => {
+            println!("statehound {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
         _ => run(&argv),
     };
     let _ = std::io::stdout().flush();
