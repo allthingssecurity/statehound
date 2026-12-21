@@ -368,7 +368,8 @@ fn binary_path(name: &str) -> String {
         }
     }
     if name == "everystate" {
-        if let Ok(e) = std::env::var("STATEHOUND_EVERYSTATE") {
+        let e = crate::engine();
+        if e.contains('/') {
             return e;
         }
     }

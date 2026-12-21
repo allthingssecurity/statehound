@@ -79,11 +79,14 @@ everystate -config Spec.cfg Spec.tla -hunt budget=120       # hunt only, for sta
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `STATEHOUND_EVERYSTATE` | `everystate` on PATH | the engine binary |
-| `STATEHOUND_HUNTERS` | 2 | hunters next to the exhaustive search (0 = exhaustive only) |
+| `STATEHOUND_EVERYSTATE` | `everystate` next to `statehound`, else on PATH | the engine binary |
+| `STATEHOUND_HUNTERS` | 2 with `-workers` 2 or more, else 1 | hunters next to the exhaustive search (0 = exhaustive only); each is one more process, and `-simulate`, `-dumpTrace` and `-loadTrace` run none |
 | `STATEHOUND_HUNT_OPTS` | `budget=60,max=5000000` | options for each hunter (`everystate -hunt ...`) |
 | `STATEHOUND_CACHE` | `~/.cache/statehound` | result cache directory (`off` disables) |
 | `STATEHOUND_LOG` | unset | append one JSON line per run (decisions, timings) |
+
+`statehound --version` prints its own version and the engine's, with the engine binary's SHA-256, so tools that key
+results on the checker version see a changed engine.
 
 Exit status: 0 no error, 10 assumption failed, 11 deadlock, 12 safety violation, 13 liveness violation,
 150 parse error, 151 config error, 255 other error.

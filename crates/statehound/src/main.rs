@@ -11,7 +11,7 @@
 //!   by the exhaustive search alone, so the trace file is always the one it writes.
 //!
 //! Environment:
-//!   STATEHOUND_EVERYSTATE      everystate binary (default: `everystate` on PATH)
+//!   STATEHOUND_EVERYSTATE      everystate binary (default: the one next to statehound, else `everystate` on PATH)
 //!   STATEHOUND_HUNTERS         number of hunters (default: 2 with 2+ workers, else 1)
 //!   STATEHOUND_HUNT_OPTS       `-hunt` options (default: budget=60,max=5000000)
 //!   STATEHOUND_CACHE           cache directory (default: ~/.cache/statehound; `off` disables)
@@ -41,6 +41,38 @@ extern "C" fn on_signal(_: libc::c_int) {
 
 fn env(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.is_empty())
+}
+
+/// The engine to run: `STATEHOUND_EVERYSTATE`, else an everystate next to this binary, else the first one on
+/// PATH. A run and `--version` both use this, so the version names the binary that runs.
+pub(crate) fn engine() -> String {
+    if let Some(e) = env("STATEHOUND_EVERYSTATE") {
+        return e;
+    }
+    let sibling = std::env::current_exe().ok().map(|exe| exe.with_file_name("everystate"));
+    let on_path = std::env::var_os("PATH").into_iter().flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).map(|d| d.join("everystate"));
+    sibling.into_iter().chain(on_path).find(|p| is_executable(p)).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "everystate".into())
+}
+
+fn is_executable(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+}
+
+/// One line naming this build and the engine it would run, with the engine's hash, so a tool that keys
+/// results on the version sees a changed engine.
+fn version_line() -> String {
+    let es = engine();
+    let engine = match (everystate_version(&es), std::fs::read(&es).ok()) {
+        (Some(v), Some(bytes)) => {
+            use sha2::{Digest, Sha256};
+            let hex: String = Sha256::digest(&bytes).iter().map(|b| format!("{:02x}", b)).collect();
+            format!("{}, sha256:{}", v, hex)
+        }
+        (Some(v), None) => v,
+        _ => format!("{} not found", es),
+    };
+    format!("statehound {} (engine: {})", env!("CARGO_PKG_VERSION"), engine)
 }
 
 struct Runner {
@@ -416,7 +448,7 @@ fn main() {
         Some("scan") => run_scan(&argv[1..]),
         // Tools that record which checker ran (such as a pipeline's run metadata) ask for this.
         Some("--version") => {
-            println!("statehound {}", env!("CARGO_PKG_VERSION"));
+            println!("{}", version_line());
             0
         }
         _ => run(&argv),
@@ -479,7 +511,7 @@ fn run(argv: &[String]) -> i32 {
     let inv = args::parse(argv);
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    let mut r = Runner { everystate: env("STATEHOUND_EVERYSTATE").or_else(|| Some("everystate".into())), started: Instant::now(), log: vec![] };
+    let mut r = Runner { everystate: Some(engine()), started: Instant::now(), log: vec![] };
     r.note("args", inv.tlc_args.join(" "));
     let es = r.everystate.clone().unwrap();
     if let Some(why) = inv.unsupported {
